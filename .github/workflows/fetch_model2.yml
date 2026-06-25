@@ -1,0 +1,32 @@
+name: fetch-nllb-1.3b
+on:
+  workflow_dispatch:
+    inputs:
+      repo_id:
+        description: HF model id
+        default: facebook/nllb-200-distilled-1.3B
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install huggingface_hub
+      - name: Download
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download(repo_id="${{ github.event.inputs.repo_id }}",
+                            local_dir="model")
+          PY
+      - name: Pack & split
+        run: |
+          tar -cf model.tar --exclude='.cache' model
+          split -b 1900M model.tar model.tar.part-
+          ls -lh model.tar.part-*
+      - name: Upload to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create nllb-1.3b --repo ${{ github.repository }} -t "NLLB 1.3B" -n "auto" || true
+          gh release upload nllb-1.3b --repo ${{ github.repository }} model.tar.part-* --clobber
